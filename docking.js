@@ -859,12 +859,23 @@ const DockedDash = GObject.registerClass({
             // Skip if dock is not in autohide mode for instance because it is shown
             // by intellihide.
             if (this.autohideEnabled) {
-                if (this._box.hover || Main.overview.visible)
-                    this.showDock();
-                else
+                if (this._box.hover || Main.overview.visible) {
+                    // A pointer resting on the first row of a neighbouring monitor can still
+                    // hover the sliding dock: showing then loops with the hide that follows.
+                    if (this._pointerOnMonitor())
+                        this.showDock();
+                } else {
                     this.hideDock();
+                }
             }
         }
+    }
+
+    _pointerOnMonitor() {
+        const [x, y] = global.get_pointer();
+        const monitor = this._monitor;
+        return x >= monitor.x && x < monitor.x + monitor.width &&
+            y >= monitor.y && y < monitor.y + monitor.height;
     }
 
     showDock() {
@@ -1153,7 +1164,7 @@ const DockedDash = GObject.registerClass({
                 if (x >= this._monitor.x &&
                     x <= this._monitor.x + this._monitor.width &&
                     y >= this._staticBox.y1 &&
-                    y <= this._monitor.y + this._monitor.height)
+                    y < this._monitor.y + this._monitor.height)
                     shouldHide = false;
             }
             if (shouldHide) {
