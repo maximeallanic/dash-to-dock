@@ -2386,14 +2386,6 @@ export class DockManager {
         const replaceMainDash = () => {
             this.overviewControls.dash = this.mainDock.dash;
             this.searchController._showAppsButton = this.mainDock.dash.showAppsButton;
-
-            // And to return the preferred height depending on the state
-            this._methodInjections.addWithLabel(Labels.MAIN_DASH, this._oldDash,
-                'get_preferred_height', (_originalMethod, ...args) => {
-                    if (this.mainDock.isHorizontal && !this.settings.dockFixed)
-                        return this.mainDock.get_preferred_height(...args);
-                    return [0, 0];
-                });
         };
 
         // We also need to ignore max-size changes
@@ -2401,9 +2393,18 @@ export class DockManager {
             'setMaxSize', () => {});
         this._methodInjections.addWithLabel(Labels.MAIN_DASH, this._oldDash,
             'allocate', () => {});
-        // And to return the preferred height depending on the state
+        // And to return the preferred height depending on the state. This holds from the
+        // moment the dock is in the stage, not from the end of the startup animation: the workspaces
+        // area of the overview is computed from this height, and reserving the dock only at
+        // startup-complete made the whole overview shrink a few seconds after it opened.
         this._methodInjections.addWithLabel(Labels.MAIN_DASH, this._oldDash,
-            'get_preferred_height', () => [0, 0]);
+            'get_preferred_height', (_originalMethod, ...args) => {
+                // The dock joins the stage (_trackDock) at startup-complete: before, St has no theme node
+                // for it and warns on every call (213 times per login); the height would not be its real one.
+                if (this.mainDock.isHorizontal && !this.settings.dockFixed && this.mainDock.get_stage())
+                    return this.mainDock.get_preferred_height(...args);
+                return [0, 0];
+            });
 
         const ControlsManagerLayout = this.overviewControls.layout_manager.constructor;
 
