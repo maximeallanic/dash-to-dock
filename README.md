@@ -1,3 +1,25 @@
+# Patches for the M3E desktop (not upstream)
+
+This branch carries a small set of local patches on top of **ubuntu/dash-to-dock** `extensions.gnome.org-v110`. It is a fork kept for people who want
+the same behaviour; it is **not** a contribution and not a replacement for the original project: install the original
+from extensions.gnome.org or its own releases unless you want these changes. Credit and licence stay with the upstream authors.
+
+Why a fork and not a pull request: some changes depend on a locally patched GNOME Shell (start-up order, start-up animation), or declare unlock-dialog for ordering reasons, which extensions.gnome.org review refuses; the four general fixes are open as pull requests ubuntu/dash-to-dock#2812 to #2815 and will be dropped here when merged.
+
+What the branch adds:
+
+- fileManager1API: do not auto-start the file manager (PR #2812)
+- appIconsDecorator: keep indicators across an app grid redisplay (PR #2813)
+- utils: keep injections other extensions stacked on top of ours (PR #2814)
+- docking: do not tag the dock with 'overview' (PR #2815)
+- docking: start-up order, lock-screen order and a pointer-on-neighbouring-monitor rule (local only; the last one was never seen working on stacked monitors)
+
+
+The patches were written with an AI assistant (Claude, Anthropic) and reviewed and tested by their submitter on GNOME Shell 51
+(Debian). They were not tested on other setups. Every commit on the branch is one patch; `git log extensions.gnome.org-v110..HEAD` lists them.
+
+---
+
 # Dash to Dock
 ![screenshot](https://github.com/micheleg/dash-to-dock/raw/master/media/screenshot.jpg)
 
