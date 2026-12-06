@@ -1892,6 +1892,12 @@ export class DockManager {
             updateDiscreteGpuAvailable();
         }
 
+        // Session mode the docks were built for: locking and unlocking do not rebuild them (_onSessionModeUpdated).
+        this._sessionModeOfDocks = Main.sessionMode.currentMode;
+        // Docks under the lock screen while it shows (_stackDocksWithShield): dock -> its watched next sibling.
+        this._docksUnderShield = new Map();
+        this._signalsHandler.add(Main.layoutManager.screenShieldGroup, 'notify::visible',
+            () => this._stackDocksWithShield());
         // Connect relevant signals to the toggling function
         this._bindSettingsChanges();
 
@@ -2079,6 +2085,62 @@ export class DockManager {
         }
     }
 
+    _onSessionModeUpdated() {
+        // Dash to Dock stays enabled on the lock screen (session-modes in metadata.json), which covers the docks:
+        // locking and unlocking keep the docks built for the session as they are, instead of deleting and creating
+        // them twice, during the lock and during the unlock animation. Any other change of session mode rebuilds them.
+        if (Main.sessionMode.isLocked)
+            return;
+        if (Main.sessionMode.currentMode === this._sessionModeOfDocks)
+            return;
+        this._sessionModeOfDocks = Main.sessionMode.currentMode;
+        this._toggle();
+    }
+
+    _stackDocksWithShield() {
+        // The lock screen (screenShieldGroup) is chrome added when the Shell starts, so every dock, added later, is
+        // stacked above it. While it shows, the docks go under it, as the windows do: covered by the lock screen,
+        // revealed with the desktop when it eases away. Once it is hidden they go back where they were (a dock created
+        // meanwhile: below top_window_group, where addChrome puts it).
+        const {uiGroup, screenShieldGroup: shield} = Main.layoutManager;
+        for (const dock of this._allDocks) {
+            if (dock.get_parent() !== uiGroup)
+                continue;
+            if (shield.visible) {
+                if (!this._docksUnderShield.has(dock))
+                    this._docksUnderShield.set(dock, this._watchNextSibling(dock));
+                uiGroup.set_child_below_sibling(dock, shield);
+            } else if (this._docksUnderShield.has(dock)) {
+                const next = this._docksUnderShield.get(dock).release();
+                this._docksUnderShield.delete(dock);
+                if (next === null)
+                    uiGroup.set_child_above_sibling(dock, null);
+                else if (next?.get_parent() === uiGroup)
+                    uiGroup.set_child_below_sibling(dock, next);
+                else if (uiGroup.contains(global.top_window_group))
+                    uiGroup.set_child_below_sibling(dock, global.top_window_group);
+            }
+        }
+    }
+
+    _watchNextSibling(dock) {
+        // The sibling can be destroyed while the lock screen shows (an extension the lock disables, such as Tiling
+        // Assistant's layout picker), and an actor disposed from C must not be read again: it is dropped on 'destroy'
+        // and the dock then goes back where addChrome puts it. release() stops watching and returns the sibling, null
+        // when the dock was the top child of uiGroup, undefined once the sibling is gone.
+        let next = dock.get_next_sibling();
+        const destroyId = next?.connect('destroy', () => {
+            next = undefined;
+        }) ?? 0;
+        return {
+            release: () => {
+                if (next && destroyId)
+                    next.disconnect(destroyId);
+                return next;
+            },
+        };
+    }
+
     _toggle() {
         if (this._toggleLater)
             return;
@@ -2152,7 +2214,7 @@ export class DockManager {
         ], [
             Main.sessionMode,
             'updated',
-            this._toggle.bind(this),
+            this._onSessionModeUpdated.bind(this),
         ], [
             this._settings,
             'changed::multi-monitor',
@@ -2268,6 +2330,7 @@ export class DockManager {
         this._workspaceIsolation = new WorkspaceIsolation();
         this._keyboardShortcuts = new KeyboardShortcuts();
 
+        this._stackDocksWithShield();
         this.emit('docks-ready');
     }
 
@@ -2740,6 +2803,10 @@ export class DockManager {
     }
 
     _deleteDocks() {
+        // Stop watching the siblings of the docks about to go: docks created meanwhile are stacked anew.
+        this._docksUnderShield.forEach(watch => watch.release());
+        this._docksUnderShield.clear();
+
         // Remove extra features
         this._workspaceIsolation?.destroy();
         this._keyboardShortcuts?.destroy();
